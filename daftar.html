@@ -111,7 +111,9 @@ el('lf').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagatio
  catch{err('Kirib bo‘lmadi. Internetni tekshirib, yana bosing.')}finally{el('l-go').disabled=false}});
 window.logout=async()=>{await sb.auth.signOut({scope:'local'});location.reload()};
 window.newPass=async(old,p)=>{const{error}=await sb.auth.updateUser({password:p,current_password:old});if(error)fail(error);try{const{error:e}=await sb.auth.signOut({scope:'others'});return!e}catch{return false}};
-const save=async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
+/* iPhone PDF’ni ko‘rish oynasida ochib qo‘ymasin, faylni darhol saqlasin */
+const IOS=window.isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+const save=async({filename,data})=>{if(IOS)data=new Blob([data],{type:'application/octet-stream'});const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),600000)};
 window.claude={use:async n=>n==='db'?open:n==='downloads'?{save}:null};
 }
 </script>
@@ -226,7 +228,7 @@ async function savePdf(b,auto){const o=b?.textContent;if(b){b.disabled=true;b.te
  try{const w=await window.claude?.use?.('downloads');if(!w){if(!auto)toast('Bu yerda yuklab olib bo‘lmaydi. Daftarni brauzerda oching.');return}
   try{await loadPdf()}catch{if(!auto)toast('PDF tayyorlanmadi. Internetni tekshirib, yana bosing.');return}
   const data=await new Promise((ok,no)=>{try{pdfMake.createPdf(pdfDoc()).getBlob(ok)}catch(e){no(e)}});
-  await w.save({filename:'Nasiya daftar '+today()+'.pdf',data});toast('PDF nusxa yuklandi');
+  await w.save({filename:'Nasiya daftar '+today()+'.pdf',data});toast(window.isIOS?'PDF tayyor. iPhone so‘rasa, «Yuklab olish»ni bosing.':'PDF telefon xotirasiga saqlandi (Yuklamalar).',window.isIOS?8000:4000);
   if(!demo){ls('autoDay',today());BK=today();render();db.doc('settings/backup').set({d:BK}).catch(()=>{})}
  }catch(e){if(!auto)toast(e?.code==='declined'?'Yuklash bekor qilindi':e?.code==='host_unavailable'?'Saqlab bo‘lmadi. Yana bir marta bosing.':'PDF yuklanmadi. Yana bir marta bosing.',6000)}finally{if(b){b.disabled=false;b.textContent=o}}}
 let lib;const addJs=(f,h)=>new Promise((ok,no)=>{const e=document.createElement('script');e.src='https://cdn.jsdelivr.net/npm/pdfmake@0.2.12/build/'+f;e.integrity=h;e.crossOrigin='anonymous';e.onload=ok;e.onerror=no;document.head.append(e)});
@@ -363,7 +365,7 @@ async function connect(){
  if(!db){clearTimeout(timer);loadErr='Daftarga ulanib bo‘lmadi. Sahifani qayta oching.';render();return}
  const fresh={};
  const sub=(col,key)=>db.collection(col).onSnapshot(s=>{const o={};s.docs.forEach(x=>o[x.id]=x.data());real[key]=o;if(!demo){key==='C'?C=o:D=o}
-  if(!s.metadata.fromCache)fresh[key]=1;if(fresh.C&&fresh.D){if(!real.fresh){real.fresh=1;setTimeout(autoPdf,1500)}clearTimeout(timer);note('')}
+  if(!s.metadata.fromCache)fresh[key]=1;if(fresh.C&&fresh.D){if(!real.fresh){real.fresh=1;setTimeout(autoPdf,1500);setTimeout(()=>loadPdf().catch(()=>{}),2500)}clearTimeout(timer);note('')}
   got[key]=got[key]||!s.metadata.fromCache||s.docs.length>0;if(got.C&&got.D){ready=true;loadErr=''}if(!demo)render()},
   ()=>{clearTimeout(timer);ready?note('Aloqa uzildi. Sahifani qayta oching.'):loadErr='Aloqa uzildi. Sahifani qayta oching.';if(!demo)render()});
  db.doc('settings/rates').onSnapshot(s=>{real.R=s.exists?s.data():{};if(!demo){RT=real.R;render()}},()=>{});
