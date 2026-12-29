@@ -12,14 +12,26 @@ alter table public.docs force row level security;
 revoke all on public.docs from anon, public;
 grant select, insert, update, delete on public.docs to authenticated;
 
+-- Seans tirikmi: parol almashtirilsa yoki chiqilsa, eski kirish darhol yopiladi
+create schema if not exists private;
+revoke all on schema private from public, anon;
+grant usage on schema private to authenticated;
+create or replace function private.session_ok() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from auth.sessions s
+    where s.id = (auth.jwt()->>'session_id')::uuid and s.user_id = auth.uid())
+$$;
+revoke all on function private.session_ok() from public, anon;
+grant execute on function private.session_ok() to authenticated;
+
 drop policy if exists docs_select on public.docs;
 drop policy if exists docs_insert on public.docs;
 drop policy if exists docs_update on public.docs;
 drop policy if exists docs_delete on public.docs;
-create policy docs_select on public.docs for select to authenticated using (owner = (select auth.uid()));
-create policy docs_insert on public.docs for insert to authenticated with check (owner = (select auth.uid()));
-create policy docs_update on public.docs for update to authenticated using (owner = (select auth.uid())) with check (owner = (select auth.uid()));
-create policy docs_delete on public.docs for delete to authenticated using (owner = (select auth.uid()));
+create policy docs_select on public.docs for select to authenticated using (owner = (select auth.uid()) and (select private.session_ok()));
+create policy docs_insert on public.docs for insert to authenticated with check (owner = (select auth.uid()) and (select private.session_ok()));
+create policy docs_update on public.docs for update to authenticated using (owner = (select auth.uid()) and (select private.session_ok())) with check (owner = (select auth.uid()) and (select private.session_ok()));
+create policy docs_delete on public.docs for delete to authenticated using (owner = (select auth.uid()) and (select private.session_ok()));
 
 -- Bir qismini yangilash; to'lovlar bir-birini o'chirib yubormaydi
 create or replace function public.patch_doc(p_col text, p_id text, p_data jsonb)

@@ -61,6 +61,7 @@ dialog{border:0;padding:0;background:var(--card);color:var(--ink);width:min(560p
 form{padding:18px 16px 20px;display:grid;gap:14px}form h2{margin:0;font-size:22px}
 label{display:grid;gap:4px;font-size:14px;font-weight:500}label input,label select,label textarea{font-size:16px;font-weight:400;min-height:46px;width:100%;border:1px solid var(--mut);border-radius:8px;background:var(--bg);padding:8px 12px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:end}label.chk{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:10px;font-size:15px}label.chk input{width:24px;height:24px;min-height:0;flex:none;accent-color:var(--btn)}.bk{padding:10px 12px;font-size:14px}#prev{background:var(--bg);border-radius:8px;padding:12px;font-size:15px}#prev b{font-size:19px;display:block}
+.pw>div{position:relative;margin-top:4px}.pw input{font-size:16px;min-height:46px;width:100%;border:1px solid var(--mut);border-radius:8px;background:var(--bg);padding:8px 54px 8px 12px}.pw button{position:absolute;right:1px;top:1px;width:46px;height:44px;border:0;background:none;padding:0;display:grid;place-items:center}
 #toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:3;width:max-content;max-width:90%}
 </style>
 <nav><div class="in"><button data-a="tab" data-v="pay">Asosiy</button><button data-a="tab" data-v="cust">Mijozlar</button><button data-a="tab" data-v="sum">Hisob</button><button class="go" data-a="new">+ Yangi savdo</button></div></nav>
@@ -84,7 +85,8 @@ let uid=null,rows=null,ver=0,busy=false,subs=[],last='';
 const fail=e=>{throw Object.assign(new Error(e.message||'xato'),{code:e.code})};
 const key=(c,i)=>c+'/'+i,emit=()=>{const s=JSON.stringify([...rows].sort((a,b)=>a[0]<b[0]?-1:1));if(s===last)return;last=s;subs.forEach(f=>f.ok())};
 async function load(){if(!uid||busy)return;busy=true;const v=ver;
- try{const m=new Map;for(let a=0;;a+=1000){const{data,error}=await sb.from('docs').select('col,id,data').order('col').order('id').range(a,a+999);if(error)fail(error);data.forEach(r=>m.set(key(r.col,r.id),r.data));if(data.length<1000)break}
+ try{const{error:ge}=await sb.auth.getUser();if(ge?.name==='AuthSessionMissingError'||ge?.code==='session_not_found'){try{sessionStorage.setItem('out','1')}catch{}await sb.auth.signOut({scope:'local'});location.reload();return}
+  const m=new Map;for(let a=0;;a+=1000){const{data,error}=await sb.from('docs').select('col,id,data').order('col').order('id').range(a,a+999);if(error)fail(error);data.forEach(r=>m.set(key(r.col,r.id),r.data));if(data.length<1000)break}
   if(v===ver){rows=m;emit()}window.netNote?.('')}
  catch(e){window.netNote?.('Internet bilan aloqa yo‘q. Ma’lumotlar eskirgan bo‘lishi mumkin.')}finally{busy=false;if(v!==ver||!rows)setTimeout(load,1500)}}
 const mix=(o,p)=>{const r={...o,...p};if(p.pays)r.pays={...(o.pays||{}),...p.pays};return r};
@@ -100,14 +102,14 @@ let opened;const open=new Promise(r=>opened=r);
 sb.auth.onAuthStateChange((ev,s)=>{const u=s?.user?.id||null;
  if(uid&&u!==uid){location.reload();return}
  if(u&&!uid){uid=u;window.myLogin=(s.user.email||'').replace(DOM,'');el('login').hidden=true;el('l-pass').value='';setTimeout(load);opened(db)}
- else if(!u){el('login').hidden=false}});
+ else if(!u){el('login').hidden=false;try{if(sessionStorage.getItem('out')){sessionStorage.removeItem('out');el('l-err').textContent='Bu qurilmadagi kirish yopilgan. Yangi parol bilan qayta kiring.';el('l-err').hidden=false}}catch{}}});
 el('lf').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const err=t=>{el('l-err').textContent=t;el('l-err').hidden=!t};err('');
  const lg=el('l-mail').value.trim().toLowerCase(),email=lg&&!lg.includes('@')?lg+DOM:lg,password=el('l-pass').value;if(!email||!password)return err('Login va parolni yozing.');
  el('l-go').disabled=true;try{const{error}=await sb.auth.signInWithPassword({email,password});
   if(error)err(error.code==='invalid_credentials'?'Login yoki parol noto‘g‘ri.':error.status===429?'Juda ko‘p urinish bo‘ldi. Birozdan keyin qayta kiring.':error.code==='email_not_confirmed'?'Bu login hali tasdiqlanmagan.':'Kirib bo‘lmadi. Internetni tekshirib, yana bosing.')}
  catch{err('Kirib bo‘lmadi. Internetni tekshirib, yana bosing.')}finally{el('l-go').disabled=false}});
 window.logout=async()=>{await sb.auth.signOut({scope:'local'});location.reload()};
-window.newPass=async p=>{const{error}=await sb.auth.updateUser({password:p});if(error)fail(error)};
+window.newPass=async(old,p)=>{const{error}=await sb.auth.updateUser({password:p,current_password:old});if(error)fail(error);try{const{error:e}=await sb.auth.signOut({scope:'others'});return!e}catch{return false}};
 const save=async({filename,data})=>{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)};
 window.claude={use:async n=>n==='db'?open:n==='downloads'?{save}:null};
 }
@@ -255,7 +257,7 @@ async function put(col,id,data){if(demo){colOf(col)[id]=copyOf(data);return}awai
 async function patch(col,id,data){if(demo){colOf(col)[id]=merge(copyOf(colOf(col)[id]),data);return}await db.doc(col+'/'+id).update(data)}
 async function del(col,id){if(demo){delete colOf(col)[id];return}await db.doc(col+'/'+id).delete()}
 let tt;function toast(s,ms=3500){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)}
-const errText=e=>e?.code==='weak_password'?'Bu parol juda oddiy. Boshqasini yozing.':e?.code==='same_password'?'Yangi parol eskisidan farq qilsin.':e?.code?.startsWith?.('reauth')?'Avval chiqib, qayta kiring, keyin parolni almashtiring.':e?.code==='invalid_argument'?'Saqlanmadi: yozish huquqi yo‘q.':e?.code==='quota_exceeded'?'Saqlanmadi: daftarda joy tugagan.':'Saqlanmadi. Internetni tekshirib, yana bosing.';
+const errText=e=>/^current_password/.test(e?.code||'')||/current password/i.test(e?.message||'')?'Eski parol noto‘g‘ri.':e?.code==='over_request_rate_limit'?'Juda ko‘p urinish bo‘ldi. Birozdan keyin qayta urining.':e?.code==='weak_password'?'Bu parol juda oddiy. Boshqasini yozing.':e?.code==='same_password'?'Yangi parol eskisidan farq qilsin.':e?.code?.startsWith?.('reauth')?'Avval chiqib, qayta kiring, keyin parolni almashtiring.':e?.code==='invalid_argument'?'Saqlanmadi: yozish huquqi yo‘q.':e?.code==='quota_exceeded'?'Saqlanmadi: daftarda joy tugagan.':'Saqlanmadi. Internetni tekshirib, yana bosing.';
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Nusxa olindi')}catch{form={kind:'text',vals:{t}};show()}}
 
 /* oynalar */
@@ -263,6 +265,8 @@ const inp=(id,l,v,x='')=>`<label>${l}<input id="${id}" value="${esc(v)}" autocom
 const ph9=s=>{const d=String(s||'').replace(/\D/g,'');return(d.length>=12&&d.startsWith('998')?d.slice(3):d).slice(0,9)},badPh=v=>v['f-phone']?.trim()&&ph9(v['f-phone']).length!==9;
 const custF=v=>inp('f-name','Ism, familiya',v['f-name'],'maxlength="100"')+`<div class="two">${inp('f-phone','Telefon (+998)',v['f-phone'],'inputmode="numeric" type="tel" placeholder="901234567"')}${inp('f-addr','Manzil',v['f-addr'],'maxlength="200"')}</div><div class="two">${inp('f-guar','Kafil (ismi, telefoni)',v['f-guar'],'maxlength="200"')}${inp('f-note','Izoh',v['f-note'],'maxlength="500"')}</div>`;
 const end=(t,c='go')=>`<p id="ferr" class="red" role="alert" hidden></p><div class="acts" style="margin:0"><button class="${c}" id="fgo" type="submit">${t}</button><button type="button" data-a="close">Bekor qilish</button></div>`;
+const eye=on=>`<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>${on?'<path d="M4 4l16 16"/>':''}</svg>`;
+const pw=(id,l,ac)=>`<div class="pw"><label for="${id}">${l}</label><div><input id="${id}" type="password" autocomplete="${ac}" autocapitalize="none" spellcheck="false"><button type="button" data-a="eye" data-v="${id}" aria-label="Parolni ko‘rsatish">${eye()}</button></div></div>`;
 function show(){const v=form.vals,k=form.kind;let h='';
  if(k==='deal'){const ed=!!form.id;h=`<h2>${ed?'Savdoni tahrirlash':'Yangi savdo'}</h2>`;
   if(!ed)h+=`<label>Mijoz<select id="f-cid"><option value="">+ Yangi mijoz</option>${Object.entries(C).sort((a,b)=>a[1].name.localeCompare(b[1].name)).map(([id,c])=>`<option value="${esc(id)}" ${id===v['f-cid']?'selected':''}>${esc(c.name)}${c.black?' (qora ro‘yxatda)':''}</option>`).join('')}</select></label><p id="bw" class="red" role="alert" hidden></p><div id="newc" style="display:grid;gap:14px">${custF(v)}</div>`;
@@ -271,7 +275,7 @@ function show(){const v=form.vals,k=form.kind;let h='';
  if(k==='black')h=`<h2>Qora ro‘yxatga qo‘shish</h2>${form.id?`<p>${esc(nm(form.id))}</p>`:inp('f-name','Ism, familiya',v['f-name'],'maxlength="100"')+inp('f-phone','Telefon (+998)',v['f-phone'],'inputmode="numeric" type="tel" placeholder="901234567"')}${inp('f-why','Sababi',v['f-why'],'maxlength="300" placeholder="Masalan: 3 oy to‘lamadi"')}${end('Qo‘shish')}`;
  if(k==='cust')h=`<h2>Mijoz ma’lumotlari</h2>${custF(v)}${end('Saqlash')}`;
  if(k==='pay'){const d=D[form.id],q=calc(d),one=q.late||(q.next?q.next.amt-q.next.cov:0);h=`<h2>To‘lov olish</h2><p>${esc(nm(d.cid))}, ${esc(d.item)}<br><span class="mut">Jami qoldi: ${money(q.left,d.cur)}</span></p>${mon('f-amt','Summa, '+CUR[d.cur],v['f-amt'])}<div class="acts" style="margin:0"><button type="button" data-a="amt" data-v="${one}">${q.late?'Kechikkani':'Bir oylik'}: ${money(one,d.cur)}</button><button type="button" data-a="amt" data-v="${q.left}">Hammasi</button></div>${inp('f-date','Sana',v['f-date'],'type="date"')}${end('Qabul qilish')}`}
- if(k==='pass')h=`<h2>Parolni almashtirish</h2><label>Yangi parol<input id="p-1" type="password" autocomplete="new-password"></label><label>Yana bir marta<input id="p-2" type="password" autocomplete="new-password"></label>${end('Almashtirish')}`;
+ if(k==='pass')h=`<h2>Parolni almashtirish</h2><input type="text" autocomplete="username" value="${esc(window.myLogin||'')}" hidden>${pw('p-0','Eski parol','current-password')}${pw('p-1','Yangi parol (kamida 8 ta belgi)','new-password')}${pw('p-2','Yangi parolni yana bir marta yozing','new-password')}<p class="mut">Almashtirilgach, boshqa telefon va kompyuterlardagi kirishlar yopiladi.</p>${end('Almashtirish')}`;
  if(k==='del')h=`<h2>O‘chirilsinmi?</h2><p>${esc(v.t)} Buni qaytarib bo‘lmaydi.</p>${end('Ha, o‘chirish')}`;
  if(k==='text')h=`<h2>Matnni nusxalang</h2><label>Matn<textarea id="f-t" rows="5" readonly>${esc(v.t)}</textarea></label><div class="acts"><button type="button" data-a="close">Yopish</button></div>`;
  $('dlg').innerHTML=`<form id="form" novalidate>${h}</form>`;if(!$('dlg').open)$('dlg').showModal();sync()}
@@ -301,7 +305,7 @@ async function submit(){read();const f=form,v=f.vals,bad=t=>{$('ferr').textConte
  else if(f.kind==='pay'){const a=num(v['f-amt']),d=D[f.id],q=calc(d);if(!a)return bad('Summani yozing.');if(!v['f-date'])return bad('Sanani tanlang.');
   if(!d.pays?.[f.nid]&&a>q.left)return bad('Qoldiq '+money(q.left,d.cur)+'. Bundan ko‘p yozib bo‘lmaydi.');
   job=()=>patch('deals',f.id,{pays:{[f.nid]:{a,d:v['f-date']}}});msg='To‘lov yozildi: '+money(a,d.cur)}
- else if(f.kind==='pass'){const p=$('p-1').value;if(p.length<8)return bad('Parol kamida 8 ta belgi bo‘lsin.');if(p!==$('p-2').value)return bad('Ikkala parol bir xil emas.');job=()=>window.newPass(p);msg='Parol almashtirildi'}
+ else if(f.kind==='pass'){const o=$('p-0').value,p=$('p-1').value;if(!o)return bad('Eski parolni yozing.');if(p.length<8)return bad('Parol kamida 8 ta belgi bo‘lsin.');if(p!==$('p-2').value)return bad('Yangi parol ikki joyda bir xil yozilmagan.');if(p===o)return bad('Yangi parol eskisidan farq qilsin.');job=async()=>{msg=await window.newPass(o,p)?'Parol almashtirildi. Boshqa qurilmalardagi kirishlar yopildi.':'Parol almashtirildi, lekin boshqa qurilmalar yopilmadi. Internetni tekshirib, qayta almashtiring.'}}
  else if(f.kind==='del'){job=f.run;msg='O‘chirildi'}
  if(!demo&&(!db||!ready))return bad('Daftar hali ulanmagan. Biroz kutib, yana bosing.');
  $('fgo').disabled=true;const slow=setTimeout(()=>form===f&&bad('Internet sekin. Saqlanishini kuting, oynani yopmang.'),8000);
@@ -314,7 +318,7 @@ function sample(){const t=today(),m=(n)=>addM(t,n);C={a:{name:'Dilshod (namuna)'
  w:{cid:'f',item:'Changyutgich',cur:'uzs',price:1200000,down:0,cost:900000,months:3,start:m(-5),first:m(-4),pays:{p:{a:1200000,d:m(-2)}}}};}
 
 const act={
- pass:()=>open('pass',null,{}),out:()=>window.logout(),
+ pass:()=>open('pass',null,{}),out:()=>window.logout(),eye:(v,b)=>{const i=$(v),on=i.type==='password';i.type=on?'text':'password';b.innerHTML=eye(on);b.setAttribute('aria-label',on?'Parolni yashirish':'Parolni ko‘rsatish')},
  tab:v=>{S.tab=v;S.cust=null;render();scrollTo(0,0);if(v==='sum')loadPdf().catch(()=>{})},cur:v=>{S.pick=v;render()},rate:()=>open('rate',null,{'f-usd':RT.usd||'','f-rub':RT.rub||''}),month:v=>{S.month=v;render()},
  open:v=>{S.tab='cust';S.cust=v;render();scrollTo(0,0)},back:()=>{S.cust=null;render()},
  new:v=>{let l='uzs';try{l=localStorage.getItem('cur')||l}catch{}open('deal',null,{...cVals(),'f-cid':v||'','f-item':'','f-cur':l,'f-months':'','f-price':'','f-down':'','f-cost':'','f-start':today(),'f-first':addM(today(),1)})},
@@ -340,7 +344,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-a]'),l=e.t
 document.addEventListener('submit',e=>{e.preventDefault();if(!$('fgo')?.disabled)submit()});
 $('q').addEventListener('input',render);
 $('main').addEventListener('change',e=>{if(e.target.id==='f-auto'&&ls('auto',e.target.checked?'1':'0')===undefined)toast('Bu telefonda sozlama saqlanmaydi')});
-$('dlg').addEventListener('close',()=>{form=null});
+$('dlg').addEventListener('close',()=>{if(form?.kind==='pass'||$('p-1'))$('dlg').innerHTML='';form=null});
 $('dlg').addEventListener('input',e=>{const t=e.target;if('m' in t.dataset){const n=num(t.value);t.value=n?grp(n):''}
  if(t.id==='f-phone'){const c=t.selectionStart,o=t.value,n=ph9(o);if(n!==o){t.value=n;if(c<o.length)t.setSelectionRange(Math.min(c,n.length),Math.min(c,n.length))}}
  if(t.id==='f-start'&&t.value&&!form.id)$('f-first').value=addM(t.value,1);
