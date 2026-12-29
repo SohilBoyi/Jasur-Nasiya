@@ -26,5 +26,5 @@ function run(){
   history.replaceState(null,'',location.pathname);
   location.href=u;
 }
-addEventListener('hashchange',run);run();
+addEventListener('hashchange',run);if(location.hash.length>1)run();else location.replace('daftar.html');
 </script></body></html>
