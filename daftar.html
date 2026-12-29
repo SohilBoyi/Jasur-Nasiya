@@ -70,7 +70,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}label input,label sele
 #login form{width:min(400px,100%);background:var(--card);border-radius:14px}#login h1{font-size:26px}
 </style>
 <div id="login" hidden><form id="lf" novalidate><div><h1>Nasiya daftari</h1><p class="mut">Daftar faqat login va parol bilan ochiladi.</p></div>
-<label>Login (email)<input id="l-mail" type="email" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+<label>Login<input id="l-mail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
 <label>Parol<input id="l-pass" type="password" autocomplete="current-password"></label>
 <p id="l-err" class="red" role="alert" hidden></p><button class="go" id="l-go" type="submit">Kirish</button></form></div>
 <script src="supabase.js"></script>
@@ -78,6 +78,7 @@ label{display:grid;gap:4px;font-size:14px;font-weight:500}label input,label sele
 /* Supabase ulanishi. Bu kalit ochiq (publishable): ma’lumotni login va RLS qoidalari himoya qiladi. Maxfiy kalit bu yerga yozilmaydi. */
 {
 const URL_='https://moahqbjgwbgjtnvadirc.supabase.co',KEY='sb_publishable_vZepNafDY5rQialJHuy-MQ_Wk_WQiS0';
+const DOM='@sohilboyi.github.io';/* qisqa login shu bilan to‘ldiriladi, bu haqiqiy pochta emas */
 const el=i=>document.getElementById(i),sb=supabase.createClient(URL_,KEY,{auth:{detectSessionInUrl:false}});
 let uid=null,rows=null,ver=0,busy=false,subs=[],last='';
 const fail=e=>{throw Object.assign(new Error(e.message||'xato'),{code:e.code})};
@@ -98,10 +99,10 @@ setInterval(()=>{if(!document.hidden)load()},30000);document.addEventListener('v
 let opened;const open=new Promise(r=>opened=r);
 sb.auth.onAuthStateChange((ev,s)=>{const u=s?.user?.id||null;
  if(uid&&u!==uid){location.reload();return}
- if(u&&!uid){uid=u;window.myLogin=s.user.email||'';el('login').hidden=true;el('l-pass').value='';setTimeout(load);opened(db)}
+ if(u&&!uid){uid=u;window.myLogin=(s.user.email||'').replace(DOM,'');el('login').hidden=true;el('l-pass').value='';setTimeout(load);opened(db)}
  else if(!u){el('login').hidden=false}});
 el('lf').addEventListener('submit',async e=>{e.preventDefault();e.stopPropagation();const err=t=>{el('l-err').textContent=t;el('l-err').hidden=!t};err('');
- const email=el('l-mail').value.trim(),password=el('l-pass').value;if(!email||!password)return err('Login va parolni yozing.');
+ const lg=el('l-mail').value.trim().toLowerCase(),email=lg&&!lg.includes('@')?lg+DOM:lg,password=el('l-pass').value;if(!email||!password)return err('Login va parolni yozing.');
  el('l-go').disabled=true;try{const{error}=await sb.auth.signInWithPassword({email,password});
   if(error)err(error.code==='invalid_credentials'?'Login yoki parol noto‘g‘ri.':error.status===429?'Juda ko‘p urinish bo‘ldi. Birozdan keyin qayta kiring.':error.code==='email_not_confirmed'?'Bu login hali tasdiqlanmagan.':'Kirib bo‘lmadi. Internetni tekshirib, yana bosing.')}
  catch{err('Kirib bo‘lmadi. Internetni tekshirib, yana bosing.')}finally{el('l-go').disabled=false}});
